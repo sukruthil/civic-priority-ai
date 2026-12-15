@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Civic Priority AI</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23173324d'/%3E%3Cpath d='M9 21v-6m7 6V9m7 12v-9' stroke='%2386bdb5' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <section class="portal-chooser" id="portalChooser">
+      <div class="chooser-brand">
+        <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div><strong>Civic Priority</strong><small>Community Operations</small></div>
+      </div>
+      <div class="chooser-content">
+        <p class="eyebrow">WELCOME TO YOUR CITY</p>
+        <h1>Choose a portal</h1>
+        <p class="chooser-copy">Report local issues or manage and resolve community requests.</p>
+        <div class="portal-grid">
+          <button class="portal-card citizen-card" id="enterCitizen">
+            <div class="portal-icon">◎</div>
+            <div><strong>Citizen portal</strong><p>Report issues and track progress</p></div>
+            <span>Enter <b>→</b></span>
+          </button>
+          <button class="portal-card authority-card" id="enterAuthority">
+            <div class="portal-icon">◆</div>
+            <div><strong>Authority portal</strong><p>Verify, prioritize, and resolve issues</p></div>
+            <span>Enter <b>→</b></span>
+          </button>
+        </div>
+      </div>
+      <div class="chooser-footer"><span>© 2026 Civic Priority AI</span><button id="helpButton">Need help?</button></div>
+    </section>
+
+    <div class="modal-backdrop login-backdrop" id="loginModal" hidden>
+      <section class="login-modal" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+        <button class="close-button login-close" id="closeLoginModal" aria-label="Close">×</button>
+        <div class="login-brand">
+          <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+          <strong>Civic Priority</strong>
+        </div>
+        <p class="panel-kicker" id="loginKicker">CITIZEN ACCOUNT</p>
+        <h2 id="loginTitle">Sign in to report issues</h2>
+        <p class="login-copy" id="loginCopy">Sign in or create an account to start reporting concerns.</p>
+        <p class="safety-note demo-auth-note">Prototype sign-in only: accounts are not verified. Do not use a real password.</p>
+        <div class="auth-tabs" id="authTabs">
+          <button type="button" class="auth-tab active" data-auth="signin">Sign in</button>
+          <button type="button" class="auth-tab" data-auth="signup">Create account</button>
+        </div>
+        <form id="loginForm" autocomplete="on"></form>
+      </section>
+    </div>
+
+    <div class="app-shell" id="appShell" hidden>
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div>
+          <strong>Civic Priority</strong>
+          <small>AI Operations</small>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="Primary">
+        <button class="nav-item active" data-view="dashboard">
+          <span class="nav-icon">▦</span><span>Overview</span>
+        </button>
+        <button class="nav-item" data-view="queue">
+          <span class="nav-icon">☷</span><span>Issue queue</span><b id="queueCount">0</b>
+        </button>
+        <button class="nav-item" data-view="analytics">
+          <span class="nav-icon">⌁</span><span>Analytics</span>
+        </button>
+        <button class="nav-item" data-view="map">
+          <span class="nav-icon">◎</span><span>Service map</span>
+        </button>
+        <button class="nav-item citizen-only" data-citizen-view="myissues">
+          <span class="nav-icon">◫</span><span>My reports</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="nav-item"><span class="nav-icon">⚙</span><span>Settings</span></button>
+        <button class="profile" id="switchPortal" type="button" aria-label="Switch portal">
+          <div class="avatar">OM</div>
+          <div><strong>Olivia Martinez</strong><small>City Operations</small></div>
+          <span class="chevron">⌄</span>
+        </button>
+      </div>
+    </aside>
+
+    <main>
+      <header class="topbar">
+        <div class="title-wrap">
+          <p class="eyebrow">MONDAY, DECEMBER 15</p>
+          <h1 id="pageTitle">Operations overview</h1>
+        </div>
+        <div class="top-actions">
+          <button class="icon-button" aria-label="Notifications">♢<span class="notification-dot"></span></button>
+          <button class="primary-button" id="newIssueButton"><span>＋</span> New issue</button>
+        </div>
+      </header>
+
+      <div class="content" id="dashboardView">
+        <section class="metric-grid">
+          <article class="metric-card">
+            <div class="metric-head"><span>Open issues</span></div>
+            <div class="metric-value">0</div>
+            <div class="metric-foot">No reports yet</div>
+          </article>
+          <article class="metric-card">
+            <div class="metric-head"><span>Critical priority</span></div>
+            <div class="metric-value">0</div>
+            <div class="metric-foot">No reports yet</div>
+          </article>
+          <article class="metric-card">
+            <div class="metric-head"><span>Avg. response</span></div>
+            <div class="metric-value">—</div>
+            <div class="metric-foot">No response data yet</div>
+          </article>
+          <article class="metric-card">
+            <div class="metric-head"><span>Resolution rate</span></div>
+            <div class="metric-value">—</div>
+            <div class="metric-foot">No resolution data yet</div>
+          </article>
+        </section>
+
+        <section class="work-grid">
+          <article class="panel queue-panel">
+            <div class="panel-head">
+              <div>
+                <p class="panel-kicker">AI-PRIORITIZED</p>
+                <h2>Active issue queue</h2>
+              </div>
+              <button class="text-button" data-view-link="queue">View all <span>→</span></button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Issue</th><th>Area</th><th>Priority</th><th>Age</th><th></th></tr>
+                </thead>
+                <tbody id="issueTable"></tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="panel insights-panel">
+            <div class="panel-head">
+              <div>
+                <p class="panel-kicker">SIGNALS</p>
+                <h2>AI insights</h2>
+              </div>
+              <span class="live-badge"><i></i> Live</span>
+            </div>
+            <div class="insight-list">
+              <button class="insight-item" data-insight="Water main leak cluster">
+                <div class="insight-icon red-bg">⌁</div>
+                <div><strong>Water main leak cluster</strong><p>7 related reports in Westhaven</p></div>
+                <span class="insight-arrow">›</span>
+              </button>
+              <button class="insight-item" data-insight="Streetlight outage pattern">
+                <div class="insight-icon amber-bg">◐</div>
+                <div><strong>Streetlight outage pattern</strong><p>42% increase near 5th Avenue</p></div>
+                <span class="insight-arrow">›</span>
+              </button>
+              <button class="insight-item" data-insight="Response delay detected">
+                <div class="insight-icon blue-bg">◷</div>
+                <div><strong>Response delay detected</strong><p>Parks crew backlog is 14 reports</p></div>
+                <span class="insight-arrow">›</span>
+              </button>
+            </div>
+            <button class="insight-summary" id="runAnalysis">Generate weekly summary <span>✦</span></button>
+          </article>
+        </section>
+
+        <section class="bottom-grid">
+          <article class="panel category-panel">
+            <div class="panel-head"><div><p class="panel-kicker">REPORTS</p><h2>Issue overview</h2></div></div>
+            <div class="category-chart">
+              <div class="donut" aria-label="Reports overview"><div><strong>0</strong><span>reports</span></div></div>
+              <div class="legend">
+                <div style="display:block;color:#929dab">Issue categories will appear here.</div>
+              </div>
+            </div>
+          </article>
+
+          <article class="panel activity-panel">
+            <div class="panel-head"><div><p class="panel-kicker">RECENT</p><h2>Team activity</h2></div></div>
+            <div class="activity-list"><div style="height:120px;display:grid;place-content:center;text-align:center;color:#929dab;font-size:10px">Team activity will appear here.</div></div>
+          </article>
+        </section>
+      </div>
+
+      <div class="content alternate-view" id="alternateView" hidden></div>
+      <div class="content citizen-view" id="citizenView" hidden></div>
+    </main>
+    </div>
+
+    <div class="modal-backdrop" id="issueModal" hidden>
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <div class="modal-head"><div><p class="panel-kicker">NEW REPORT</p><h2 id="modalTitle">Report a civic issue</h2></div><button class="close-button" id="closeModal" aria-label="Close">×</button></div>
+        <form id="issueForm">
+          <label>Photo of the issue<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" required /><small class="field-help">JPG, PNG, or WebP up to 5 MB. Avoid including faces, license plates, or private information.</small></label>
+          <label>Location<input name="location" maxlength="200" required placeholder="Street address or nearest intersection" /><small class="field-help">Share only the location needed to identify the issue.</small></label>
+          <label>Short description<textarea name="description" required maxlength="180" placeholder="Briefly describe what is wrong and any nearby landmark"></textarea></label>
+          <p class="safety-note">Reports may be reviewed by city authorities. Don’t include personal or sensitive information. This demo stores reports only until the page is refreshed.</p>
+          <button class="submit-button" type="submit">Submit issue <span>→</span></button>
+        </form>
+      </section>
+    </div>
+
+    <div class="modal-backdrop resolve-modal" id="resolveModal" hidden>
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="resolveTitle">
+        <div class="modal-head"><div><p class="panel-kicker">AUTHORITY ACTION</p><h2 id="resolveTitle">Verify and resolve issue</h2></div><button class="close-button" id="closeResolveModal" aria-label="Close">×</button></div>
+        <div id="authorityIssuePreview" class="authority-preview"></div>
+        <form id="resolveForm">
+          <label>Verified location<input name="resolvedLocation" maxlength="200" required placeholder="Confirm street address or coordinates" /></label>
+          <label>Resolution notes<textarea name="resolutionNotes" maxlength="500" required placeholder="Describe the action taken..."></textarea></label>
+          <label>Resolved photo<input name="resolvedPhoto" type="file" accept="image/jpeg,image/png,image/webp" required /><small class="field-help">JPG, PNG, or WebP up to 5 MB. Avoid including people or private information.</small></label>
+          <label class="confirmation-check"><input name="locationVerified" type="checkbox" required /> I confirmed this issue at the verified location.</label>
+          <button class="submit-button" type="submit">Mark as resolved <span>✓</span></button>
+        </form>
+      </section>
+    </div>
+
+    <div class="toast" id="toast" role="status" hidden>
+      <span class="toast-icon">✓</span><div><strong id="toastTitle">Issue submitted</strong><p id="toastMessage">AI analysis is complete.</p></div>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
