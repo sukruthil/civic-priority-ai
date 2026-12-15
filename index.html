@@ -78,6 +78,21 @@
         <button class="nav-item citizen-only" data-citizen-view="myissues">
           <span class="nav-icon">◫</span><span>My reports</span>
         </button>
+        <button class="nav-item citizen-only" data-citizen-view="nearby">
+          <span class="nav-icon">⌖</span><span>Nearby issues</span>
+        </button>
+        <button class="nav-item citizen-only" data-citizen-view="assistant">
+          <span class="nav-icon">✦</span><span>Civic assistant</span>
+        </button>
+        <button class="nav-item authority-only" data-view="heatmap">
+          <span class="nav-icon">▧</span><span>Ward heatmap</span>
+        </button>
+        <button class="nav-item authority-only" data-view="workforce">
+          <span class="nav-icon">♙</span><span>Workforce</span>
+        </button>
+        <button class="nav-item authority-only" data-view="reports">
+          <span class="nav-icon">▤</span><span>Reports</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -97,7 +112,8 @@
           <h1 id="pageTitle">Operations overview</h1>
         </div>
         <div class="top-actions">
-          <button class="icon-button" aria-label="Notifications">♢<span class="notification-dot"></span></button>
+          <button class="language-toggle" id="languageToggle" aria-label="Switch language">EN</button>
+          <button class="icon-button" id="notificationsButton" aria-label="Notifications">♢<span class="notification-dot"></span></button>
           <button class="primary-button" id="newIssueButton"><span>＋</span> New issue</button>
         </div>
       </header>
@@ -202,8 +218,14 @@
         <div class="modal-head"><div><p class="panel-kicker">NEW REPORT</p><h2 id="modalTitle">Report a civic issue</h2></div><button class="close-button" id="closeModal" aria-label="Close">×</button></div>
         <form id="issueForm">
           <label>Photo of the issue<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" required /><small class="field-help">JPG, PNG, or WebP up to 5 MB. Avoid including faces, license plates, or private information.</small></label>
-          <label>Location<input name="location" maxlength="200" required placeholder="Street address or nearest intersection" /><small class="field-help">Share only the location needed to identify the issue.</small></label>
+          <label>Issue category<select name="category" required><option>Pothole</option><option>Garbage accumulation</option><option>Drainage</option><option>Water leakage</option><option>Damaged streetlight</option><option>Public infrastructure</option></select></label>
+          <label>Severity<select name="severity"><option value="Medium">Medium</option><option value="Low">Low</option><option value="High">High</option><option value="Critical">Critical</option></select></label>
+          <label>Location<div class="location-row"><input name="location" maxlength="200" required placeholder="Street address or nearest intersection" /><button type="button" class="location-button" id="detectLocation">⌖ Use GPS</button></div><small class="field-help" id="locationStatus">GPS can improve verification. You may adjust the address manually.</small></label>
+          <input type="hidden" name="latitude" />
+          <input type="hidden" name="longitude" />
+          <input type="hidden" name="capturedAt" />
           <label>Short description<textarea name="description" required maxlength="180" placeholder="Briefly describe what is wrong and any nearby landmark"></textarea></label>
+          <div class="form-check-row"><label class="confirmation-check"><input name="emergency" type="checkbox" /> Emergency civic hazard</label><label class="confirmation-check"><input name="anonymous" type="checkbox" /> Submit anonymously</label></div>
           <p class="safety-note">Reports may be reviewed by city authorities. Don’t include personal or sensitive information. This demo stores reports only until the page is refreshed.</p>
           <button class="submit-button" type="submit">Submit issue <span>→</span></button>
         </form>
@@ -216,8 +238,10 @@
         <div id="authorityIssuePreview" class="authority-preview"></div>
         <form id="resolveForm">
           <label>Verified location<input name="resolvedLocation" maxlength="200" required placeholder="Confirm street address or coordinates" /></label>
+          <div class="form-row"><label>Department<select name="department"><option>Road Maintenance</option><option>Sanitation Department</option><option>Electrical Department</option><option>Water Supply Department</option><option>Drainage Department</option></select></label><label>Assign worker<select name="worker"><option>Unassigned</option><option>Field Crew 1</option><option>Field Crew 2</option><option>Electrical Team 3</option><option>Sanitation Team 5</option></select></label></div>
+          <label>Deadline<input name="deadline" type="date" required /></label>
           <label>Resolution notes<textarea name="resolutionNotes" maxlength="500" required placeholder="Describe the action taken..."></textarea></label>
-          <label>Resolved photo<input name="resolvedPhoto" type="file" accept="image/jpeg,image/png,image/webp" required /><small class="field-help">JPG, PNG, or WebP up to 5 MB. Avoid including people or private information.</small></label>
+          <div class="form-row"><label>Before-repair photo<input name="beforePhoto" type="file" accept="image/jpeg,image/png,image/webp" required /></label><label>After-repair photo<input name="resolvedPhoto" type="file" accept="image/jpeg,image/png,image/webp" required /></label></div>
           <label class="confirmation-check"><input name="locationVerified" type="checkbox" required /> I confirmed this issue at the verified location.</label>
           <button class="submit-button" type="submit">Mark as resolved <span>✓</span></button>
         </form>
@@ -227,6 +251,11 @@
     <div class="toast" id="toast" role="status" hidden>
       <span class="toast-icon">✓</span><div><strong id="toastTitle">Issue submitted</strong><p id="toastMessage">AI analysis is complete.</p></div>
     </div>
+
+    <aside class="notifications-panel" id="notificationsPanel" hidden>
+      <div class="notifications-head"><div><p class="panel-kicker">UPDATES</p><h2>Notifications</h2></div><button class="close-button" id="closeNotifications" aria-label="Close">×</button></div>
+      <div id="notificationsList" class="notifications-list"><div class="empty-notification">No new notifications</div></div>
+    </aside>
 
     <script src="app.js"></script>
   </body>
