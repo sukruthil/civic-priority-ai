@@ -12,7 +12,7 @@ Civic Priority AI is a static HTML/CSS/JavaScript website backed by Supabase for
    - `SUPABASE_ANON_KEY`: the project's publishable/anon key from **Project Settings → API**.
 
    These are browser-facing values; the anon key is safe to expose only because the database and storage policies restrict access. Never put a Supabase service-role key in the website, workflow variables, or repository.
-5. In **Settings → Pages**, select **GitHub Actions** as the deployment source, then run the **Deploy static site to GitHub Pages** workflow or push to `main`. The workflow generates `supabase-config.js` inside the deploy artifact from the two repository variables and fails safely rather than deploying an unconfigured site if either variable is missing.
+5. In **Settings → Pages**, select **GitHub Actions** as the deployment source, then run the **Deploy static site to GitHub Pages** workflow or push to `main`. The workflow generates `supabase-config.js` inside the deploy artifact from the two repository variables. If they are missing, the static site still deploys, but authentication and cloud features remain disabled and the login screen explains that setup is needed.
 
 ## Provision the owner
 
