@@ -33,6 +33,11 @@ function escapeHTML(value) {
   })[character]);
 }
 
+function renderComplaintHistory(history) {
+  if (!Array.isArray(history) || !history.length) return "";
+  return `<div class="complaint-history">${history.map((event) => `<div><span>${escapeHTML(event.new_status || event)}</span>${event.created_at ? `<time>${escapeHTML(new Date(event.created_at).toLocaleString())}</time>` : ""}</div>`).join("")}</div>`;
+}
+
 function isAllowedImage(file) {
   return file instanceof File
     && ALLOWED_IMAGE_TYPES.has(file.type)
@@ -48,6 +53,17 @@ function calculatePriority(category, severity, emergency, confirmations) {
   const score = Math.min(100, severityScore + categoryRisk + emergencyBonus + confirmationBonus);
   const priority = score >= 80 ? "Critical" : score >= 60 ? "High" : score >= 40 ? "Medium" : "Low";
   return { score, priority };
+}
+
+function recommendDepartment(category) {
+  return ({
+    Pothole: "Road Maintenance",
+    "Garbage accumulation": "Sanitation Department",
+    "Damaged streetlight": "Electrical Department",
+    "Water leakage": "Water Supply Department",
+    Drainage: "Drainage Department",
+    "Public infrastructure": "Road Maintenance"
+  })[category] || "Public Works";
 }
 
 function addNotification(title, message) {
@@ -93,14 +109,19 @@ function priorityClass(priority) {
   return escapeHTML(priority.toLowerCase());
 }
 
-function renderTable(target = "issueTable", rows = issues.slice(0, 5)) {
+function renderTable(target = "issueTable", rows = issues.filter((issue) => !issue.archivedAt && issue.status !== "Resolved").slice(0, 5)) {
   const table = document.getElementById(target);
   if (!table) return;
   if (!rows.length) {
-    table.innerHTML = `<tr><td colspan="${target === "issueTable" ? 5 : 5}" style="height:160px;text-align:center;color:#929dab"><strong style="display:block;color:#69778a;margin-bottom:5px">No issues yet</strong>New reports will appear here.</td></tr>`;
+    table.innerHTML = `<tr><td colspan="${target === "allComplaintsTable" ? 6 : 5}" style="height:160px;text-align:center;color:#929dab"><strong style="display:block;color:#69778a;margin-bottom:5px">No issues yet</strong>New reports will appear here.</td></tr>`;
     return;
   }
-  table.innerHTML = rows.map((issue) => `
+  table.innerHTML = rows.map((issue) => target === "allComplaintsTable" ? `
+    <tr data-issue-id="${escapeHTML(issue.id)}">
+      <td><div class="issue-cell"><div class="issue-icon">${escapeHTML(issue.icon)}</div><div><strong>${escapeHTML(issue.complaintId || issue.title)}</strong><small>${escapeHTML(issue.category)}</small></div></div></td>
+      <td class="area-cell">${escapeHTML(issue.area)}</td><td>${issue.archivedAt ? "Archived" : escapeHTML(issue.status)}</td><td>${escapeHTML(issue.department || "Unassigned")}</td>
+      <td><span class="priority ${priorityClass(issue.priority)}"><i></i>${escapeHTML(issue.priority)}</span></td><td><button class="row-button" aria-label="Manage ${escapeHTML(issue.complaintId || issue.title)}">›</button></td>
+    </tr>` : `
     <tr data-issue-id="${escapeHTML(issue.id)}">
       <td><div class="issue-cell"><div class="issue-icon">${escapeHTML(issue.icon)}</div><div><strong>${escapeHTML(issue.title)}</strong><small>${escapeHTML(issue.detail)}</small></div></div></td>
       <td class="area-cell">${escapeHTML(issue.area)}</td>
@@ -115,6 +136,8 @@ renderTable();
 const dashboardView = document.getElementById("dashboardView");
 const alternateView = document.getElementById("alternateView");
 const pageTitle = document.getElementById("pageTitle");
+document.querySelector(".title-wrap .eyebrow").textContent =
+  new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(new Date()).toUpperCase();
 
 function setView(view) {
   document.querySelectorAll(".nav-item[data-view]").forEach((item) => item.classList.toggle("active", item.dataset.view === view));
@@ -129,35 +152,71 @@ function setView(view) {
 
   if (view === "queue") {
     pageTitle.textContent = "Issue queue";
-    alternateView.innerHTML = issues.length ? `
+    const activeIssues = issues.filter((issue) => !issue.archivedAt && issue.status !== "Resolved");
+    alternateView.innerHTML = activeIssues.length ? `
       <section class="view-panel">
-        <div class="queue-toolbar"><div><strong>${issues.length} issue${issues.length === 1 ? "" : "s"} need review</strong></div><div class="filters"><button class="filter active">All areas</button><button class="filter">Review</button><button class="filter">Assigned</button></div></div>
+        <div class="queue-toolbar"><div><strong>${activeIssues.length} active issue${activeIssues.length === 1 ? "" : "s"}</strong></div><div class="filters"><button class="filter active">All areas</button><button class="filter">Review</button><button class="filter">Assigned</button></div></div>
         <div class="table-wrap"><table class="queue-table"><thead><tr><th>Issue</th><th>Area</th><th>Priority</th><th>Age</th><th>AI score</th></tr></thead><tbody id="queueTable"></tbody></table></div>
       </section>` : `<section class="view-panel" style="height:280px;display:grid;place-content:center;text-align:center;color:#929dab"><strong style="color:#69778a;margin-bottom:6px">No issues to review</strong>Citizen reports will appear here after submission.</section>`;
-    if (issues.length) renderTable("queueTable", issues);
+    if (activeIssues.length) renderTable("queueTable", activeIssues);
   } else if (view === "analytics") {
     pageTitle.textContent = "Analytics";
-    alternateView.innerHTML = `<section class="view-panel" style="height:280px;display:grid;place-content:center;text-align:center;color:#929dab"><strong style="color:#69778a;margin-bottom:6px">${issues.length} report${issues.length === 1 ? "" : "s"} submitted</strong>Response and resolution analytics are not available in this prototype.</section>`;
+    const activeCount = issues.filter((issue) => !issue.archivedAt && issue.status !== "Resolved").length;
+    const resolvedCount = issues.filter((issue) => issue.status === "Resolved").length;
+    const categories = groupCounts(issues, (issue) => issue.category);
+    const departments = groupCounts(issues, (issue) => issue.department);
+    alternateView.innerHTML = `<section class="report-summary-grid"><article><strong>${issues.length}</strong><span>Total complaints</span></article><article><strong>${activeCount}</strong><span>Open complaints</span></article><article><strong>${resolvedCount}</strong><span>Resolved complaints</span></article><article><strong>${issues.filter((issue) => issue.status === "Under Verification").length}</strong><span>Pending verification</span></article></section><section class="nearby-grid" style="margin-top:14px"><article class="view-panel" style="padding:18px"><h2>By category</h2>${categories.length ? categories.map(([category, count]) => `<p>${escapeHTML(category)} <strong style="float:right">${count}</strong></p>`).join("") : "<p>No complaint data yet.</p>"}</article><article class="view-panel" style="padding:18px"><h2>By department</h2>${departments.length ? departments.map(([department, count]) => `<p>${escapeHTML(department)} <strong style="float:right">${count}</strong></p>`).join("") : "<p>No department assignments yet.</p>"}</article></section>`;
   } else if (view === "map") {
     pageTitle.textContent = "Service map";
-    alternateView.innerHTML = `<section class="view-panel" style="height:280px;display:grid;place-content:center;text-align:center;color:#929dab"><strong style="color:#69778a;margin-bottom:6px">${issues.length ? `${issues.length} report locations received` : "No report locations yet"}</strong>Map pins are not available in this prototype. Verify the location from the report before dispatch.</section>`;
+    const located = issues.filter((issue) => !issue.archivedAt && issue.latitude != null && issue.longitude != null);
+    const minLat = located.length ? Math.min(...located.map((issue) => issue.latitude)) : 0;
+    const maxLat = located.length ? Math.max(...located.map((issue) => issue.latitude)) : 0;
+    const minLng = located.length ? Math.min(...located.map((issue) => issue.longitude)) : 0;
+    const maxLng = located.length ? Math.max(...located.map((issue) => issue.longitude)) : 0;
+    const pins = located.map((issue) => {
+      const x = maxLng === minLng ? 50 : 8 + ((issue.longitude - minLng) / (maxLng - minLng)) * 84;
+      const y = maxLat === minLat ? 50 : 8 + ((maxLat - issue.latitude) / (maxLat - minLat)) * 84;
+      return `<button class="map-pin" data-map-issue="${escapeHTML(issue.id)}" style="left:${x}%;top:${y}%" title="${escapeHTML(issue.category)} · ${escapeHTML(issue.status)} · ${escapeHTML(issue.latitude)}, ${escapeHTML(issue.longitude)}" aria-label="Open ${escapeHTML(issue.complaintId)}"></button>`;
+    }).join("");
+    alternateView.innerHTML = `<section class="view-panel"><div class="queue-toolbar"><strong>${located.length} complaint${located.length === 1 ? "" : "s"} with GPS coordinates</strong><span>Map positions are relative to reports shown</span></div><div class="map-placeholder"><div class="map-grid"></div><div class="map-road"></div>${pins || `<div class="heatmap-empty">No reports with GPS coordinates yet.</div>`}<div class="map-legend"><strong>Map markers</strong><div><span>Active / unresolved</span><b>${located.filter((issue) => issue.status !== "Resolved").length}</b></div><div><span>Resolved</span><b>${located.filter((issue) => issue.status === "Resolved").length}</b></div></div></div></section>`;
+    alternateView.querySelectorAll("[data-map-issue]").forEach((pin) => pin.addEventListener("click", () => {
+      const issue = issues.find((item) => String(item.id) === pin.dataset.mapIssue);
+      if (issue) openAuthorityIssue(issue);
+    }));
   } else if (view === "heatmap") {
     pageTitle.textContent = "Ward heatmap";
-    alternateView.innerHTML = `<section class="heatmap-panel"><div class="heatmap-legend"><strong>Complaint density</strong><div><span>Critical zones</span><b>${issues.filter((issue) => issue.priority === "Critical").length}</b></div><div><span>Active reports</span><b>${issues.length}</b></div><div><span>Recurring zones</span><b>${issues.length ? 1 : 0}</b></div></div></section>`;
+    const located = issues.filter((issue) => !issue.archivedAt && issue.status !== "Resolved" && issue.latitude != null && issue.longitude != null);
+    const lats = located.map((issue) => issue.latitude);
+    const lngs = located.map((issue) => issue.longitude);
+    const minLat = located.length ? Math.min(...lats) : 0, maxLat = located.length ? Math.max(...lats) : 0;
+    const minLng = located.length ? Math.min(...lngs) : 0, maxLng = located.length ? Math.max(...lngs) : 0;
+    const markers = located.map((issue) => {
+      const x = maxLng === minLng ? 50 : 8 + ((issue.longitude - minLng) / (maxLng - minLng)) * 84;
+      const y = maxLat === minLat ? 50 : 8 + ((maxLat - issue.latitude) / (maxLat - minLat)) * 84;
+      const size = Math.min(58, 24 + Math.min(issue.confirmations || 1, 7) * 5);
+      return `<i class="heat-point" title="${escapeHTML(issue.category)} · ${escapeHTML(issue.confirmations || 1)} reports" style="left:${x}%;top:${y}%;width:${size}px;height:${size}px"></i>`;
+    }).join("");
+    alternateView.innerHTML = `<section class="heatmap-panel">${markers || `<div class="heatmap-empty">No active complaints with GPS coordinates.</div>`}<div class="heatmap-legend"><strong>Complaint density</strong><div><span>Critical reports</span><b>${issues.filter((issue) => issue.priority === "Critical" && !issue.archivedAt).length}</b></div><div><span>Active reports</span><b>${issues.filter((issue) => issue.status !== "Resolved" && !issue.archivedAt).length}</b></div><div><span>GPS locations</span><b>${located.length}</b></div></div></section>`;
   } else if (view === "workforce") {
     pageTitle.textContent = "Workforce";
-    alternateView.innerHTML = `<section class="workforce-grid">${[
-      ["Field Crew 1","Road Maintenance","72%"],
-      ["Field Crew 2","Sanitation","48%"],
-      ["Electrical Team 3","Electrical","63%"],
-      ["Sanitation Team 5","Sanitation","36%"],
-      ["Water Crew 4","Water Supply","81%"],
-      ["Drainage Team 2","Drainage","55%"]
-    ].map(([name,department,load]) => `<article class="worker-card"><strong>${name}</strong><p>${department} · ${load} assigned capacity</p><div class="worker-load"><i style="width:${load}"></i></div></article>`).join("")}</section>`;
+    alternateView.innerHTML = `<section class="workforce-grid" id="workforceGrid"></section>`;
+    window.civicBackend.listWorkforce().then((workers) => {
+      const grid = document.getElementById("workforceGrid");
+      if (!grid) return;
+      grid.innerHTML = workers.length
+        ? workers.map((worker) => `<article class="worker-card"><strong>${escapeHTML(worker.full_name || "Authority user")}</strong><p>${escapeHTML(worker.department || "Department not set")} · ${escapeHTML(worker.role)}</p></article>`).join("")
+        : `<article class="worker-card">No authority staff have been provisioned yet.</article>`;
+    }).catch((error) => showToast("Workforce unavailable", error.message || "Could not load authority staff."));
   } else if (view === "reports") {
     pageTitle.textContent = "Administrative reports";
     const resolvedCount = citizenReports.filter((report) => report.resolved).length;
-    alternateView.innerHTML = `<section><div class="report-tools"><button id="exportCsv">Export CSV</button><button id="exportPdf">Export PDF</button></div><div class="report-summary-grid"><article><strong>${issues.length + resolvedCount}</strong><span>Total complaints</span></article><article><strong>${resolvedCount}</strong><span>Resolved</span></article><article><strong>${issues.length}</strong><span>Pending</span></article><article><strong>${issues.filter((issue) => issue.priority === "Critical").length}</strong><span>Critical unresolved</span></article></div></section>`;
+    alternateView.innerHTML = `<section><div class="report-tools"><input id="complaintSearch" placeholder="Search ID, description, area..." /><button id="exportCsv">Export CSV</button><button id="exportPdf">Print / Save PDF</button></div><div class="report-summary-grid"><article><strong>${citizenReports.length}</strong><span>Total complaints ever</span></article><article><strong>${resolvedCount}</strong><span>Resolved</span></article><article><strong>${citizenReports.filter((report) => report.status === "Under Verification").length}</strong><span>Pending verification</span></article><article><strong>${issues.filter((issue) => issue.priority === "Critical" && issue.status !== "Resolved").length}</strong><span>Critical unresolved</span></article></div><section class="view-panel" style="margin-top:14px"><div class="table-wrap"><table class="queue-table"><thead><tr><th>Complaint</th><th>Location</th><th>Status</th><th>Department</th><th>Priority</th><th>Manage</th></tr></thead><tbody id="allComplaintsTable"></tbody></table></div></section></section>`;
+    renderTable("allComplaintsTable", citizenReports);
+    document.getElementById("complaintSearch").addEventListener("input", (event) => {
+      const query = event.target.value.toLowerCase();
+      const filtered = citizenReports.filter((report) => [report.complaintId, report.description, report.area, report.category, report.status].some((value) => String(value || "").toLowerCase().includes(query)));
+      renderTable("allComplaintsTable", filtered);
+    });
     document.getElementById("exportCsv")?.addEventListener("click", exportCSV);
     document.getElementById("exportPdf")?.addEventListener("click", () => window.print());
   }
@@ -179,7 +238,7 @@ function showToast(title, message) {
   window.setTimeout(() => toast.hidden = true, 3500);
 }
 
-document.getElementById("issueForm").addEventListener("submit", (event) => {
+document.getElementById("issueForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
   const data = new FormData(form);
@@ -198,71 +257,38 @@ document.getElementById("issueForm").addEventListener("submit", (event) => {
     showImageValidationError(photoFile);
     return;
   }
-  const title = description.length > 52 ? `${description.slice(0, 49)}...` : description;
-  const photoUrl = URL.createObjectURL(photoFile);
-  const issueId = nextIssueId++;
-  const complaintId = `CP-${new Date().getFullYear()}-${String(issueId).padStart(5, "0")}`;
-  const ai = calculatePriority(category, severity, data.get("emergency") === "on", 1);
-  const duplicate = issues.find((issue) =>
-    issue.category === category &&
-    String(issue.area).toLowerCase().trim() === location.toLowerCase()
-  );
-  citizenReports.unshift({
-    id: duplicate ? duplicate.id : issueId,
-    complaintId: duplicate ? duplicate.complaintId : complaintId,
-    title,
-    location,
-    category,
-    latitude,
-    longitude,
-    status: "Submitted",
-    history: ["Submitted"],
-    progress: 18,
-    detail: "Report submitted · awaiting verification",
-    confirmations: 1,
-    emergency: data.get("emergency") === "on",
-    anonymous: data.get("anonymous") === "on",
-    resolved: false,
-    photo: photoUrl
-  });
-  if (duplicate) {
-    duplicate.confirmations = (duplicate.confirmations || 1) + 1;
-    const groupedAi = calculatePriority(category, severity, data.get("emergency") === "on", duplicate.confirmations);
-    duplicate.score = groupedAi.score;
-    duplicate.priority = groupedAi.priority;
-  } else {
-    issues.unshift({
-    id: issueId,
-    complaintId,
-    title,
-    detail: "Citizen report",
-    area: location,
-    category,
-    severity,
-    latitude,
-    longitude,
-    priority: ai.priority,
-    age: "Just now",
-    icon: "＋",
-    score: ai.score,
-    status: "Submitted",
-    history: ["Submitted"],
-    department: "",
-    photo: photoUrl,
-    description
-    });
+  if (!window.civicBackend.configured || !window.civicBackend.user) {
+    showToast("Sign in required", "Connect Supabase and sign in before submitting a permanent report.");
+    return;
   }
-  document.getElementById("queueCount").textContent = String(issues.length);
-  renderTable();
-  if (typeof currentPortal !== "undefined" && currentPortal === "citizen") renderCitizenReports();
-  modal.hidden = true;
-  form.reset();
-  if (duplicate) {
-    addNotification("Duplicate grouped", `Your report was added to ${duplicate.complaintId} with ${duplicate.confirmations} confirmations.`);
-    showToast("Similar issue found", "Your confirmation was grouped with an existing complaint.");
-  } else {
-    addNotification("Complaint submitted", `${complaintId} was submitted successfully.`);
-    showToast("Issue submitted", "Your report is ready for authority verification.");
+  const submitButton = form.querySelector("[type='submit']");
+  submitButton.disabled = true;
+  try {
+    const ai = calculatePriority(category, severity, data.get("emergency") === "on", 1);
+    const result = await window.civicBackend.createComplaint({
+      citizenName: window.civicBackend.profile?.full_name,
+      category,
+      description,
+      address: location,
+      latitude,
+      longitude,
+      locationCapturedAt: data.get("capturedAt") || null,
+      severity,
+      priorityScore: ai.score,
+      priorityLabel: ai.priority,
+      department: recommendDepartment(category),
+      emergency: data.get("emergency") === "on",
+      anonymous: data.get("anonymous") === "on"
+    }, photoFile);
+    await refreshComplaints();
+    modal.hidden = true;
+    form.reset();
+    addNotification("Complaint submitted", `${result.complaint_id} was saved to your account.`);
+    showToast("Issue submitted", `${result.complaint_id} is saved and ready for authority verification.`);
+  } catch (error) {
+    showToast("Could not save report", error.message || "Supabase could not save this complaint.");
+  } finally {
+    submitButton.disabled = false;
   }
 });
 
@@ -288,7 +314,9 @@ document.getElementById("detectLocation")?.addEventListener("click", () => {
 });
 
 document.getElementById("runAnalysis").addEventListener("click", () => {
-  showToast("Weekly summary ready", "Key trends and recommendations are available.");
+  const active = citizenReports.filter((report) => !report.archivedAt && report.status !== "Resolved").length;
+  const resolved = citizenReports.filter((report) => report.status === "Resolved").length;
+  showToast("Complaint summary", `${citizenReports.length} total complaints · ${active} active · ${resolved} resolved.`);
 });
 
 document.querySelectorAll(".insight-item").forEach((item) => {
@@ -303,6 +331,100 @@ let currentPortal = null;
 let selectedAuthorityIssue = null;
 
 const citizenReports = [];
+let stopRealtime = null;
+
+async function refreshComplaints() {
+  const rows = await window.civicBackend.listComplaints(window.civicBackend.profile?.role);
+  issues = rows;
+  citizenReports.splice(0, citizenReports.length, ...rows);
+  document.getElementById("queueCount").textContent = String(issues.filter((row) => row.status !== "Resolved").length);
+  renderTable();
+  if (currentPortal === "citizen") renderCitizenReports();
+  if (currentPortal === "authority") {
+    updateAuthorityMetrics();
+    if (!alternateView.hidden && document.querySelector('.nav-item[data-view="queue"].active')) setView("queue");
+  }
+}
+
+function updateAuthorityMetrics() {
+  const allReports = citizenReports;
+  const values = document.querySelectorAll(".metric-value");
+  const footers = document.querySelectorAll(".metric-foot");
+  if (values[0]) values[0].textContent = String(allReports.filter((row) => !row.archivedAt && row.status !== "Resolved").length);
+  if (values[1]) values[1].textContent = String(allReports.filter((row) => !row.archivedAt && row.priority === "Critical" && row.status !== "Resolved").length);
+  if (values[2]) values[2].textContent = "—";
+  if (values[3]) values[3].textContent = allReports.length ? `${Math.round((allReports.filter((row) => row.resolved).length / allReports.length) * 100)}%` : "—";
+  if (footers[0]) footers[0].textContent = `${allReports.length} total complaints`;
+  if (footers[1]) footers[1].textContent = `${allReports.filter((row) => row.status === "Under Verification").length} pending verification`;
+  if (footers[2]) footers[2].textContent = "Response time not yet calculated";
+  if (footers[3]) footers[3].textContent = "Based on stored complaints";
+  const donutValue = document.querySelector(".donut strong");
+  if (donutValue) donutValue.textContent = String(allReports.length);
+  const groupedCategories = groupCounts(allReports, (report) => report.category || "Uncategorized");
+  const categoryLegend = document.querySelector(".legend");
+  if (categoryLegend) {
+    categoryLegend.innerHTML = groupedCategories.length
+      ? groupedCategories.slice(0, 4).map(([category, count]) => `<div><i class="legend-dot infrastructure"></i><span>${escapeHTML(category)}</span><strong>${count}</strong></div>`).join("")
+      : `<div style="display:block;color:#929dab">No complaint data yet.</div>`;
+  }
+  const duplicates = allReports.filter((report) => report.confirmations > 1);
+  const insightList = document.querySelector(".insight-list");
+  if (insightList) {
+    insightList.innerHTML = duplicates.length
+      ? duplicates.slice(0, 3).map((report) => `<div class="insight-item"><div class="insight-icon amber-bg">↗</div><div><strong>Repeated community reports</strong><p>${escapeHTML(report.complaintId)} · ${report.confirmations} confirmations</p></div></div>`).join("")
+      : `<div style="height:170px;display:grid;place-content:center;text-align:center;color:#929dab;font-size:10px">${allReports.length ? "No duplicate clusters detected yet." : "Insights appear after verified reports arrive."}</div>`;
+  }
+  const events = allReports.flatMap((report) => (report.history || []).map((event) => ({ ...event, complaintId: report.complaintId })))
+    .filter((event) => event.created_at)
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 3);
+  const activityList = document.querySelector(".activity-list");
+  if (activityList) {
+    activityList.innerHTML = events.length
+      ? events.map((event) => `<div class="activity"><div class="activity-avatar green">CP</div><p><strong>${escapeHTML(event.new_status)}</strong> · ${escapeHTML(event.complaintId)}<time>${escapeHTML(new Date(event.created_at).toLocaleString())}</time></p></div>`).join("")
+      : `<div style="height:120px;display:grid;place-content:center;text-align:center;color:#929dab;font-size:10px">Team activity will appear here.</div>`;
+  }
+}
+
+function groupCounts(items, keyFn) {
+  const counts = new Map();
+  for (const item of items) {
+    const key = String(keyFn(item) || "Unassigned");
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+}
+
+async function loadProfileAndEnter(portal, user) {
+  try {
+    const profile = await window.civicBackend.getProfile(user.id);
+    if (portal === "authority" && !["owner", "authority"].includes(profile.role)) {
+      showToast("Authority access denied", "This account does not have an authority role. Ask the platform owner to provision access.");
+      return;
+    }
+    if (portal === "citizen" && profile.role !== "citizen") {
+      showToast("Citizen account required", "Use a citizen account for citizen reports.");
+      return;
+    }
+    window.civicBackend.user = user;
+    window.civicBackend.profile = profile;
+    await refreshComplaints();
+    if (stopRealtime) stopRealtime();
+    stopRealtime = window.civicBackend.subscribe(profile.role, async () => {
+      try {
+        await refreshComplaints();
+        addNotification("Complaint updates", "The complaint list was updated from the cloud.");
+      } catch (error) {
+        showToast("Update unavailable", error.message || "Could not refresh complaints.");
+      }
+    });
+    if (portal === "citizen") openCitizenPortal();
+    else openAuthorityPortal();
+    const displayName = profile.full_name || user.user_metadata?.full_name || user.email;
+    document.querySelector(".profile strong").textContent = displayName;
+  } catch (error) {
+    showToast("Account setup incomplete", error.message || "Could not load your profile. Contact the platform owner.");
+  }
+}
 
 function renderTimeline(status) {
   const stages = ["Submitted", "Under verification", "Verified", "Assigned", "In progress", "Resolved", "Reopened"];
@@ -325,6 +447,7 @@ function renderCitizenReports() {
             <div class="progress-track"><i style="width:${escapeHTML(report.progress)}%"></i></div>
             <p style="margin-top:10px;margin-bottom:0">${escapeHTML(report.detail)}</p>
             ${renderTimeline(report.status)}
+            ${renderComplaintHistory(report.history)}
             ${report.resolved ? `<div class="rating-row" data-rating-id="${report.id}" aria-label="Rate resolution"><button data-rating="1">★</button><button data-rating="2">★</button><button data-rating="3">★</button><button data-rating="4">★</button><button data-rating="5">★</button></div>` : ""}
             <div class="report-actions"><button data-support-id="${report.id}">Support <span class="support-count">${report.confirmations || 1}</span></button>${report.resolved ? `<button data-reopen-id="${report.id}">Reopen</button>` : ""}</div>
           </div>
@@ -343,35 +466,40 @@ function renderCitizenReports() {
       <div class="citizen-reports">${reportCards}</div>
     </section>`;
   document.getElementById("citizenReportButton").addEventListener("click", () => modal.hidden = false);
-  citizenView.querySelectorAll("[data-support-id]").forEach((button) => button.addEventListener("click", () => {
+  citizenView.querySelectorAll("[data-support-id]").forEach((button) => button.addEventListener("click", async () => {
     const report = citizenReports.find((item) => String(item.id) === button.dataset.supportId);
     if (!report) return;
-    report.confirmations = (report.confirmations || 1) + 1;
-    const issue = issues.find((item) => item.id === report.id);
-    if (issue) {
-      const ai = calculatePriority(report.category || "Public infrastructure", report.severity || "Medium", report.emergency, report.confirmations);
-      issue.confirmations = report.confirmations;
-      issue.score = ai.score;
-      issue.priority = ai.priority;
+    try {
+      await window.civicBackend.supportComplaint(report.id);
+      await refreshComplaints();
+      addNotification("Complaint supported", `${report.complaintId} now has your confirmation.`);
+    } catch (error) {
+      showToast("Could not support report", error.message || "This report may already have your support.");
     }
-    addNotification("Complaint supported", `${report.complaintId} now has ${report.confirmations} confirmations.`);
-    renderCitizenReports();
   }));
-  citizenView.querySelectorAll("[data-reopen-id]").forEach((button) => button.addEventListener("click", () => {
+  citizenView.querySelectorAll("[data-reopen-id]").forEach((button) => button.addEventListener("click", async () => {
     const report = citizenReports.find((item) => String(item.id) === button.dataset.reopenId);
     if (!report) return;
-    report.status = "Reopened";
-    report.progress = 45;
-    report.resolved = false;
-    report.detail = "Citizen reopened this complaint for re-verification";
-    if (!report.history.includes("Reopened")) report.history.push("Reopened");
-    issues.unshift({ id: report.id, complaintId: report.complaintId, title: report.title, detail: "Reopened by citizen", area: report.location, category: report.category, severity: report.severity, priority: "High", age: "Just now", icon: "↻", score: 72, status: "Reopened", history: report.history, photo: report.photo, description: report.detail });
-    addNotification("Complaint reopened", `${report.complaintId} was reopened for review.`);
-    renderCitizenReports();
+    const note = window.prompt("What is still unresolved? (optional)") || "Citizen reports issue persists";
+    try {
+      await window.civicBackend.reopenComplaint(report.id, note);
+      await refreshComplaints();
+      addNotification("Complaint reopened", `${report.complaintId} was reopened for review.`);
+    } catch (error) {
+      showToast("Could not reopen complaint", error.message || "The complaint could not be reopened.");
+    }
   }));
-  citizenView.querySelectorAll("[data-rating]").forEach((button) => button.addEventListener("click", () => {
+  citizenView.querySelectorAll("[data-rating]").forEach((button) => button.addEventListener("click", async () => {
     const rating = Number(button.dataset.rating);
-    addNotification("Resolution feedback", `Thank you for rating this resolution ${rating}/5.`);
+    const report = citizenReports.find((item) => String(item.id) === button.closest("[data-rating-id]").dataset.ratingId);
+    if (!report) return;
+    try {
+      await window.civicBackend.submitFeedback(report.id, rating);
+      addNotification("Resolution feedback", `Thank you for rating this resolution ${rating}/5.`);
+      showToast("Feedback saved", "Your rating has been added to the complaint.");
+    } catch (error) {
+      showToast("Could not save feedback", error.message || "Feedback could not be saved.");
+    }
   }));
 }
 
@@ -384,9 +512,9 @@ function openCitizenPortal() {
   alternateView.hidden = true;
   citizenView.hidden = false;
   pageTitle.textContent = "Citizen portal";
-  document.querySelector(".profile strong").textContent = "Alex Morgan";
+  document.querySelector(".profile strong").textContent = window.civicBackend.profile?.full_name || window.civicBackend.user?.email || "Citizen";
   document.querySelector(".profile small").textContent = "Citizen account";
-  document.querySelector(".avatar").textContent = "AM";
+  document.querySelector(".avatar").textContent = (window.civicBackend.profile?.full_name || window.civicBackend.user?.email || "C").slice(0, 2).toUpperCase();
   renderCitizenReports();
   document.querySelectorAll(".nav-item").forEach((item) => item.classList.remove("active"));
   document.querySelector('[data-citizen-view="myissues"]').classList.add("active");
@@ -396,10 +524,9 @@ function openAuthorityPortal() {
   currentPortal = "authority";
   portalChooser.hidden = true;
   appShell.hidden = false;
-  appShell.className = "app-shell";
-  appShell.classList.add("authority-mode");
+  appShell.className = "app-shell authority-mode";
   citizenView.hidden = true;
-  document.getElementById("queueCount").textContent = String(issues.length);
+  document.getElementById("queueCount").textContent = String(issues.filter((issue) => issue.status !== "Resolved").length);
   setView("dashboard");
   const metricValues = document.querySelectorAll(".metric-value");
   const metricFooters = document.querySelectorAll(".metric-foot");
@@ -414,12 +541,14 @@ function openAuthorityPortal() {
   const donutValue = document.querySelector(".donut strong");
   if (donutValue) donutValue.textContent = String(issues.length);
   const insightList = document.querySelector(".insight-list");
-  if (insightList) insightList.innerHTML = `<div style="height:170px;display:grid;place-content:center;text-align:center;color:#929dab;font-size:10px"><strong style="color:#69778a;margin-bottom:5px">No AI insights yet</strong>Insights appear after issues are submitted.</div>`;
+  if (insightList) insightList.innerHTML = `<div style="height:170px;display:grid;place-content:center;text-align:center;color:#929dab;font-size:10px"><strong style="color:#69778a;margin-bottom:5px">No complaint signals yet</strong>Signals appear after reports arrive.</div>`;
   const activityList = document.querySelector(".activity-list");
   if (activityList) activityList.innerHTML = `<div style="height:120px;display:grid;place-content:center;text-align:center;color:#929dab;font-size:10px">Team activity will appear here.</div>`;
-  document.querySelector(".profile strong").textContent = "Olivia Martinez";
-  document.querySelector(".profile small").textContent = "City Operations";
-  document.querySelector(".avatar").textContent = "OM";
+  const profile = window.civicBackend.profile;
+  document.querySelector(".profile strong").textContent = profile?.full_name || window.civicBackend.user?.email || "Authority";
+  document.querySelector(".profile small").textContent = profile?.department || (profile?.role === "owner" ? "Platform owner" : "Authority account");
+  document.querySelector(".avatar").textContent = (profile?.full_name || window.civicBackend.user?.email || "A").slice(0, 2).toUpperCase();
+  updateAuthorityMetrics();
 }
 
 const loginModal = document.getElementById("loginModal");
@@ -438,15 +567,14 @@ function renderLoginForm() {
   document.getElementById("loginCopy").textContent = citizen
     ? "Sign in or create an account to start reporting concerns."
     : "Access is limited to verified municipal personnel.";
+  document.getElementById("authTabs").hidden = !citizen;
 
   if (authMode === "signin") {
     form.innerHTML = citizen
       ? `${loginField("Email address", "email", "email", "you@example.com")}${loginField("Password", "password", "password", "Enter your password")}<button class="submit-button" type="submit">Sign in <span>→</span></button>`
-      : `${loginField("Official email", "email", "email", "name@city.gov")}${loginField("Employee ID", "employeeId", "text", "e.g. MUN-1042")}${loginField("Password", "password", "password", "Enter your password")}<button class="submit-button" type="submit">Secure sign in <span>→</span></button>`;
+      : `${loginField("Official email", "email", "email", "name@city.gov")}${loginField("Password", "password", "password", "Enter your password")}<button class="submit-button" type="submit">Secure sign in <span>→</span></button>`;
   } else {
-    form.innerHTML = citizen
-      ? `${loginField("Full name", "name", "text", "Your full name")}<div class="login-row">${loginField("Email address", "email", "email", "you@example.com")}${loginField("Phone number", "phone", "tel", "+1 555 000 0000")}</div>${loginField("Password", "password", "password", "Create a password")}<button class="submit-button" type="submit">Create citizen account <span>→</span></button>`
-      : `${loginField("Full name", "name", "text", "Your full name")}<div class="login-row">${loginField("Official email", "email", "email", "name@city.gov")}${loginField("Employee ID", "employeeId", "text", "e.g. MUN-1042")}</div>${loginField("Department", "department", "text", "Public works, sanitation, or transit")}${loginField("Password", "password", "password", "Create a password")}<button class="submit-button" type="submit">Submit registration <span>→</span></button>`;
+    form.innerHTML = `${loginField("Full name", "name", "text", "Your full name")}<div class="login-row">${loginField("Email address", "email", "email", "you@example.com")}${loginField("Phone number", "phone", "tel", "+1 555 000 0000")}</div>${loginField("Password", "password", "password", "Create a password")}<button class="submit-button" type="submit">Create citizen account <span>→</span></button>`;
   }
   form.querySelectorAll("input").forEach((input) => {
     const label = input.closest("label");
@@ -454,10 +582,17 @@ function renderLoginForm() {
   });
 }
 
-function showLogin(portal) {
+async function showLogin(portal) {
   selectedPortal = portal;
   authMode = "signin";
   document.querySelectorAll(".auth-tab").forEach((tab) => tab.classList.toggle("active", tab.dataset.auth === "signin"));
+  if (!window.civicBackend.configured) {
+    showToast("Cloud database not configured", "Add SUPABASE_URL and SUPABASE_ANON_KEY to the GitHub repository variables.");
+  }
+  if (window.civicBackend.user) {
+    await loadProfileAndEnter(portal, window.civicBackend.user);
+    return;
+  }
   renderLoginForm();
   loginModal.hidden = false;
 }
@@ -475,17 +610,39 @@ document.querySelectorAll(".auth-tab").forEach((tab) => {
   });
 });
 
-document.getElementById("loginForm").addEventListener("submit", (event) => {
+document.getElementById("loginForm").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const data = new FormData(event.currentTarget);
-  const name = data.get("name") || (selectedPortal === "citizen" ? "Alex Morgan" : "Olivia Martinez");
-  loginModal.hidden = true;
-  if (selectedPortal === "citizen") {
-    openCitizenPortal();
-    document.querySelector(".profile strong").textContent = name;
-  } else {
-    openAuthorityPortal();
-    document.querySelector(".profile strong").textContent = name;
+  if (!window.civicBackend.configured) {
+    showToast("Cloud database not configured", "Login is disabled until Supabase is configured.");
+    return;
+  }
+  const form = event.currentTarget;
+  const data = new FormData(form);
+  const button = form.querySelector("[type='submit']");
+  button.disabled = true;
+  try {
+    if (authMode === "signup") {
+      const result = await window.civicBackend.auth.signUp({
+        email: data.get("email"),
+        password: data.get("password"),
+        fullName: data.get("name"),
+        phone: data.get("phone")
+      });
+      if (!result.session) {
+        loginModal.hidden = true;
+        showToast("Check your email", "Confirm your address, then sign in to submit reports.");
+        return;
+      }
+      await loadProfileAndEnter("citizen", result.user);
+    } else {
+      const user = await window.civicBackend.auth.signIn(data.get("email"), data.get("password"));
+      await loadProfileAndEnter(selectedPortal, user);
+    }
+    if (window.civicBackend.user) loginModal.hidden = true;
+  } catch (error) {
+    showToast("Sign-in failed", error.message || "Authentication could not be completed.");
+  } finally {
+    button.disabled = false;
   }
 });
 document.querySelector('[data-citizen-view="myissues"]').addEventListener("click", () => {
@@ -500,17 +657,38 @@ document.querySelector('[data-citizen-view="nearby"]').addEventListener("click",
   dashboardView.hidden = true;
   alternateView.hidden = true;
   pageTitle.textContent = "Nearby civic issues";
-  const markers = citizenReports.length
-    ? citizenReports.slice(0, 6).map((report, index) => `<button class="map-marker" style="left:${18 + (index * 13) % 65}%;top:${18 + (index * 19) % 62}%" title="${escapeHTML(report.title)}" aria-label="${escapeHTML(report.title)}"></button>`).join("")
-    : `<button class="map-marker" style="left:30%;top:32%" title="Example pothole" aria-label="Example nearby issue"></button><button class="map-marker" style="left:68%;top:58%;background:#dba047" title="Example streetlight" aria-label="Example nearby issue"></button>`;
-  citizenView.innerHTML = `<section class="nearby-grid"><div class="mini-map"><div class="mini-map-grid"></div>${markers}</div><div class="nearby-list"><div class="panel-head" style="border:0;padding:0 0 10px"><div><p class="panel-kicker">NEARBY</p><h2>Community reports</h2></div></div>${citizenReports.length ? citizenReports.map((report) => `<div class="nearby-item"><strong>${escapeHTML(report.category || "Civic issue")}</strong><p>${escapeHTML(report.location)} · ${escapeHTML(report.status)}</p><button class="authority-resolve" data-nearby-support="${report.id}">Support report (${report.confirmations || 1})</button></div>`).join("") : `<div class="nearby-item"><strong>Pothole</strong><p>Oak Avenue · Under verification</p><button class="authority-resolve" disabled>Example report</button></div><div class="nearby-item"><strong>Damaged streetlight</strong><p>Northgate Road · Assigned</p><button class="authority-resolve" disabled>Example report</button></div>`}</div></section>`;
-  citizenView.querySelectorAll("[data-nearby-support]").forEach((button) => button.addEventListener("click", () => {
-    const report = citizenReports.find((item) => String(item.id) === button.dataset.nearbySupport);
-    if (!report) return;
-    report.confirmations = (report.confirmations || 1) + 1;
-    addNotification("Nearby report supported", `${report.complaintId} has received your confirmation.`);
-    button.textContent = `Supported (${report.confirmations})`;
-  }));
+  citizenView.innerHTML = `<section class="nearby-grid"><div class="mini-map"><div class="mini-map-grid"></div><div id="nearbyMarkers"></div></div><div class="nearby-list"><div class="panel-head" style="border:0;padding:0 0 10px"><div><p class="panel-kicker">NEARBY</p><h2>Community reports</h2></div></div><button id="loadNearby" class="authority-resolve">Use my location to find issues nearby</button><div id="nearbyResults" class="nearby-item">Only approximate locations are shown to protect reporter privacy.</div></div></section>`;
+  document.getElementById("loadNearby").addEventListener("click", () => {
+    if (!navigator.geolocation) {
+      showToast("Location unavailable", "This browser does not support GPS location.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+      try {
+        const reports = await window.civicBackend.nearbyComplaints(coords.latitude, coords.longitude, 5);
+        document.getElementById("nearbyMarkers").innerHTML = reports.map((report) => {
+          const x = Math.max(8, Math.min(92, 50 + (report.approximate_longitude - coords.longitude) * 700));
+          const y = Math.max(8, Math.min(92, 50 - (report.approximate_latitude - coords.latitude) * 900));
+          return `<i class="map-marker" style="left:${x}%;top:${y}%" title="${escapeHTML(report.category)} · ${escapeHTML(report.status)}"></i>`;
+        }).join("");
+        document.getElementById("nearbyResults").innerHTML = reports.length
+          ? reports.map((report) => `<div class="nearby-item"><strong>${escapeHTML(report.complaint_id)} · ${escapeHTML(report.category)}</strong><p>${escapeHTML(report.status)} · ${escapeHTML(report.duplicate_count)} confirmations</p><button class="authority-resolve" data-nearby-support="${escapeHTML(report.id)}">Support this issue</button></div>`).join("")
+          : `<div class="nearby-item">No active civic issues with shared GPS coordinates were found within 5 km.</div>`;
+        citizenView.querySelectorAll("[data-nearby-support]").forEach((button) => button.addEventListener("click", async () => {
+          try {
+            await window.civicBackend.supportComplaint(button.dataset.nearbySupport);
+            await refreshComplaints();
+            button.disabled = true;
+            button.textContent = "Supported";
+          } catch (error) {
+            showToast("Could not support report", error.message || "This issue may already have your support.");
+          }
+        }));
+      } catch (error) {
+        showToast("Nearby issues unavailable", error.message || "Could not retrieve nearby reports.");
+      }
+    }, () => showToast("Location permission needed", "Allow location access to find nearby reports."), { enableHighAccuracy: true, timeout: 10000 });
+  });
 });
 document.querySelector('[data-citizen-view="assistant"]').addEventListener("click", () => {
   citizenView.hidden = false;
@@ -536,10 +714,21 @@ document.querySelector('[data-citizen-view="assistant"]').addEventListener("clic
   document.getElementById("chatSend").addEventListener("click", send);
   document.getElementById("chatInput").addEventListener("keydown", (event) => { if (event.key === "Enter") send(); });
 });
-switchPortal.addEventListener("click", () => {
-  appShell.hidden = true;
-  citizenView.hidden = true;
-  portalChooser.hidden = false;
+switchPortal.addEventListener("click", async () => {
+  if (!window.confirm("Sign out of Civic Priority AI?")) return;
+  try {
+    if (stopRealtime) stopRealtime();
+    if (window.civicBackend.configured) await window.civicBackend.auth.signOut();
+    window.civicBackend.user = null;
+    window.civicBackend.profile = null;
+    issues = [];
+    citizenReports.splice(0, citizenReports.length);
+    appShell.hidden = true;
+    citizenView.hidden = true;
+    portalChooser.hidden = false;
+  } catch (error) {
+    showToast("Could not sign out", error.message || "Supabase sign out failed.");
+  }
 });
 
 document.getElementById("languageToggle").addEventListener("click", (event) => {
@@ -551,10 +740,19 @@ document.getElementById("languageToggle").addEventListener("click", (event) => {
   showToast(currentLanguage === "en" ? "Language changed" : "ಭಾಷೆ ಬದಲಾಯಿಸಲಾಗಿದೆ", currentLanguage === "en" ? "English is active." : "Kannada interface labels are active.");
 });
 
-document.getElementById("notificationsButton").addEventListener("click", () => {
+document.getElementById("notificationsButton").addEventListener("click", async () => {
   const panel = document.getElementById("notificationsPanel");
   panel.hidden = false;
-  renderNotifications();
+  try {
+    const saved = await window.civicBackend.listNotifications();
+    const list = document.getElementById("notificationsList");
+    list.innerHTML = saved.length
+      ? saved.map((item) => `<div class="notification-item"><strong>${escapeHTML(item.title)}</strong><span>${escapeHTML(item.message)}</span><br><time>${escapeHTML(new Date(item.created_at).toLocaleString())}</time></div>`).join("")
+      : `<div class="empty-notification">No new notifications</div>`;
+    await window.civicBackend.markNotificationsRead(saved.filter((item) => !item.read_at).map((item) => item.id));
+  } catch (error) {
+    showToast("Notifications unavailable", error.message || "Could not load cloud notifications.");
+  }
   const dot = document.querySelector(".notification-dot");
   if (dot) dot.style.display = "none";
 });
@@ -564,22 +762,30 @@ document.getElementById("closeNotifications").addEventListener("click", () => {
 
 document.getElementById("helpButton").addEventListener("click", () => showToast("Civic support", "Choose a portal to continue."));
 
+if (window.civicBackend.configured) {
+  window.civicBackend.auth.onChange((_event, session) => {
+    window.civicBackend.user = session?.user || null;
+    if (!session) window.civicBackend.profile = null;
+  });
+  window.civicBackend.auth.getUser().then((user) => {
+    window.civicBackend.user = user;
+  }).catch(() => {
+    window.civicBackend.user = null;
+  });
+}
+
 const resolveModal = document.getElementById("resolveModal");
 document.getElementById("closeResolveModal").addEventListener("click", () => resolveModal.hidden = true);
 resolveModal.addEventListener("click", (event) => { if (event.target === resolveModal) resolveModal.hidden = true; });
 
-document.addEventListener("click", (event) => {
-  const rowButton = event.target.closest("#issueTable .row-button");
-  if (!rowButton) return;
-  const row = rowButton.closest("tr");
-  const issue = issues.find((item) => String(item.id) === row.dataset.issueId);
-  if (!issue) {
-    showToast("Issue unavailable", "Refresh the queue and select an active report.");
+async function openAuthorityIssue(issue) {
+  if (!["owner", "authority"].includes(window.civicBackend.profile?.role)) {
+    showToast("Authority access required", "Only authorized personnel can manage complaints.");
     return;
   }
-  selectedAuthorityIssue = { id: issue.id, complaintId: issue.complaintId, title: issue.title, location: issue.area, photo: issue.photo, description: issue.description };
+  selectedAuthorityIssue = { id: issue.id, complaintId: issue.complaintId, title: issue.title, location: issue.area, photo: issue.photo, description: issue.description, archivedAt: issue.archivedAt };
   const preview = document.getElementById("authorityIssuePreview");
-  const duplicateCount = citizenReports.find((report) => report.id === issue.id)?.confirmations || 1;
+  const duplicateCount = issue.confirmations || 1;
   const departmentMap = {
     Pothole: "Road Maintenance",
     "Garbage accumulation": "Sanitation Department",
@@ -588,18 +794,47 @@ document.addEventListener("click", (event) => {
     Drainage: "Drainage Department",
     "Public infrastructure": "Road Maintenance"
   };
-  const department = departmentMap[issue.category] || "Road Maintenance";
-  const departmentSelect = document.querySelector("#resolveForm [name='department']");
-  if (departmentSelect) departmentSelect.value = department;
-  document.querySelector("#resolveForm [name='resolvedLocation']").value = issue.area || "";
+  const recommendedDepartment = departmentMap[issue.category] || "Road Maintenance";
+  const form = document.getElementById("resolveForm");
+  form.elements.status.value = issue.status === "Submitted" ? "Under Verification" : issue.status;
+  form.elements.department.value = issue.department || recommendedDepartment;
+  form.elements.resolvedLocation.value = issue.area || "";
+  form.elements.deadline.value = issue.deadline || "";
+  form.elements.resolutionNotes.value = issue.resolution_details || "";
+  form.elements.locationVerified.checked = Boolean(issue.location_verified);
+  try {
+    const workers = await window.civicBackend.listWorkforce();
+    form.elements.worker.innerHTML = `<option value="">Unassigned</option>${workers.map((worker) => `<option value="${escapeHTML(worker.user_id)}">${escapeHTML(worker.full_name || worker.user_id)} · ${escapeHTML(worker.department || worker.role)}</option>`).join("")}`;
+    form.elements.worker.value = issue.worker || "";
+  } catch (error) {
+    showToast("Workforce unavailable", error.message || "Could not load worker assignments.");
+  }
+  const before = issue.beforePhoto ? `<a href="${escapeHTML(issue.beforePhoto)}" target="_blank" rel="noopener">View before-repair photo</a>` : "";
+  const reasons = Array.isArray(issue.priorityReasons) ? issue.priorityReasons.map(escapeHTML).join(" · ") : "Rule-based severity/category calculation";
   preview.className = "authority-preview ai-preview";
-  preview.innerHTML = issue?.photo
-    ? `<img src="${escapeHTML(issue.photo)}" alt="Citizen-uploaded issue photo"><p><strong>Citizen report:</strong> ${escapeHTML(issue.description || issue.title)}</p><p><b>AI score:</b> ${escapeHTML(issue.score)} / 100 · ${escapeHTML(issue.priority)}<br><b>Recommended department:</b> ${escapeHTML(department)}</p>${duplicateCount > 1 ? `<div class="duplicate-warning">${duplicateCount} citizen confirmations detected for this issue.</div>` : ""}`
-    : `<p><strong>Citizen report:</strong> ${escapeHTML(issue?.description || issue.title)}</p><p><b>AI score:</b> ${escapeHTML(issue.score)} / 100 · ${escapeHTML(issue.priority)}<br><b>Recommended department:</b> ${escapeHTML(department)}</p>`;
+  const mapLink = issue.latitude != null && issue.longitude != null
+    ? `<a href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(issue.latitude)}&mlon=${encodeURIComponent(issue.longitude)}#map=17/${encodeURIComponent(issue.latitude)}/${encodeURIComponent(issue.longitude)}" target="_blank" rel="noopener">Open GPS location map</a>`
+    : "No GPS coordinates provided";
+  preview.innerHTML = `${issue.photo ? `<img src="${escapeHTML(issue.photo)}" alt="Citizen-uploaded issue photo">` : ""}<p><strong>${escapeHTML(issue.complaintId || issue.title)}</strong><br><strong>Citizen report:</strong> ${escapeHTML(issue.description || issue.title)}</p><p><b>AI recommendation (rule-based):</b> ${escapeHTML(issue.score)} / 100 · ${escapeHTML(issue.priority)}<br><b>Reasons:</b> ${reasons}<br><b>Recommended department:</b> ${escapeHTML(recommendedDepartment)}<br><b>Coordinates:</b> ${issue.latitude != null && issue.longitude != null ? `${escapeHTML(issue.latitude)}, ${escapeHTML(issue.longitude)}` : "Not provided"}<br>${mapLink}<br>${before}${issue.resolutionPhoto ? `<br><a href="${escapeHTML(issue.resolutionPhoto)}" target="_blank" rel="noopener">View resolution photo</a>` : ""}</p>${duplicateCount > 1 ? `<div class="duplicate-warning">${duplicateCount} citizen confirmations are grouped with this issue.</div>` : ""}`;
+  document.getElementById("archiveComplaint").hidden = window.civicBackend.profile?.role !== "owner";
+  document.getElementById("archiveComplaint").textContent = issue.archivedAt ? "Restore complaint" : "Archive complaint";
+  document.getElementById("deleteComplaint").hidden = window.civicBackend.profile?.role !== "owner";
   resolveModal.hidden = false;
+}
+
+document.addEventListener("click", (event) => {
+  const rowButton = event.target.closest("#issueTable .row-button, #queueTable .row-button, #allComplaintsTable .row-button");
+  if (!rowButton) return;
+  const row = rowButton.closest("tr");
+  const issue = issues.find((item) => String(item.id) === row.dataset.issueId);
+  if (!issue) {
+    showToast("Issue unavailable", "Refresh the queue and select an active report.");
+    return;
+  }
+  openAuthorityIssue(issue);
 });
 
-document.getElementById("resolveForm").addEventListener("submit", (event) => {
+document.getElementById("resolveForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
   const data = new FormData(form);
@@ -610,71 +845,84 @@ document.getElementById("resolveForm").addEventListener("submit", (event) => {
   const department = String(data.get("department") || "");
   const worker = String(data.get("worker") || "");
   const deadline = String(data.get("deadline") || "");
+  const status = String(data.get("status") || "Under Verification");
+  const locationVerified = data.get("locationVerified") === "on";
   if (!selectedAuthorityIssue) {
-    showToast("No issue selected", "Select an issue from the queue before resolving it.");
+    showToast("No issue selected", "Select an issue from the queue before updating it.");
     return;
   }
-  if (!resolvedLocation || resolvedLocation.length > 200 || !resolutionNotes || resolutionNotes.length > 500) {
-    showToast("Check resolution details", "Enter a verified location and concise resolution notes.");
+  if (!resolvedLocation || resolvedLocation.length > 200 || !locationVerified) {
+    showToast("Verify the issue location", "Confirm the location and check the verification box before saving.");
     return;
   }
-  if (!isAllowedImage(photoFile)) {
-    showImageValidationError(photoFile);
-    return;
+  if (status === "Resolved") {
+    if (!resolutionNotes || !deadline) {
+      showToast("Resolution details needed", "Enter completion notes and a completion date.");
+      return;
+    }
+    if (!isAllowedImage(beforeFile)) {
+      showImageValidationError(beforeFile);
+      return;
+    }
+    if (!isAllowedImage(photoFile)) {
+      showImageValidationError(photoFile);
+      return;
+    }
   }
-  if (!isAllowedImage(beforeFile)) {
-    showToast("Before photo required", "Upload a JPG, PNG, or WebP before-repair photo.");
-    return;
-  }
-  if (!deadline) {
-    showToast("Completion deadline required", "Set a work completion deadline.");
-    return;
-  }
-  const photoUrl = URL.createObjectURL(photoFile);
-  const beforePhotoUrl = URL.createObjectURL(beforeFile);
-  const existing = citizenReports.find((report) => report.id === selectedAuthorityIssue.id);
-  if (existing) {
-    if (existing.photo?.startsWith("blob:")) URL.revokeObjectURL(existing.photo);
-    existing.status = "Resolved";
-    existing.progress = 100;
-    existing.detail = resolutionNotes;
-    existing.status = "Resolved";
-    existing.history = existing.history ? [...new Set([...existing.history, "Verified", "Assigned", "Work in Progress", "Resolved"])] : ["Submitted", "Resolved"];
-    existing.resolved = true;
-    existing.photo = photoUrl;
-    existing.beforePhoto = beforePhotoUrl;
-    existing.location = resolvedLocation;
-    existing.department = department;
-    existing.worker = worker;
-    existing.deadline = deadline;
-  } else {
-    citizenReports.unshift({
-      title: selectedAuthorityIssue?.title || "Civic issue",
-      id: selectedAuthorityIssue.id,
-      complaintId: selectedAuthorityIssue.complaintId,
-      location: resolvedLocation,
-      status: "Resolved",
-      history: ["Submitted", "Verified", "Assigned", "Work in Progress", "Resolved"],
-      progress: 100,
-      detail: resolutionNotes,
-      resolved: true,
-      photo: photoUrl,
-      beforePhoto: beforePhotoUrl,
+  const button = form.querySelector("[type='submit']");
+  button.disabled = true;
+  try {
+    await window.civicBackend.updateComplaint(selectedAuthorityIssue.id, {
+      status,
+      address: resolvedLocation,
       department,
       worker,
-      deadline
+      deadline,
+      resolutionDetails: resolutionNotes,
+      locationVerified,
+      beforePhoto: beforeFile?.size ? beforeFile : null,
+      resolutionPhoto: photoFile?.size ? photoFile : null
     });
+    const complaintId = selectedAuthorityIssue.complaintId;
+    await refreshComplaints();
+    resolveModal.hidden = true;
+    selectedAuthorityIssue = null;
+    document.getElementById("authorityIssuePreview").textContent = "";
+    form.reset();
+    addNotification(`Complaint ${status.toLowerCase()}`, `${complaintId} was updated.`);
+    showToast("Complaint updated", `${complaintId} is now ${status.toLowerCase()}.`);
+  } catch (error) {
+    showToast("Could not update complaint", error.message || "Supabase rejected the update.");
+  } finally {
+    button.disabled = false;
   }
-  const completedIssue = issues.find((issue) => issue.id === selectedAuthorityIssue.id);
-  if (completedIssue?.photo?.startsWith("blob:")) URL.revokeObjectURL(completedIssue.photo);
-  issues = issues.filter((issue) => issue.id !== selectedAuthorityIssue.id);
-  renderTable();
-  document.getElementById("queueCount").textContent = String(Math.max(0, issues.length));
-  resolveModal.hidden = true;
-  const resolvedComplaintId = selectedAuthorityIssue?.complaintId;
-  selectedAuthorityIssue = null;
-  document.getElementById("authorityIssuePreview").textContent = "";
-  form.reset();
-  addNotification("Complaint resolved", `${resolvedComplaintId || "The complaint"} was resolved and verification photos were attached.`);
-  showToast("Issue resolved", "The completion photo is now visible to citizens.");
+});
+
+document.getElementById("archiveComplaint").addEventListener("click", async () => {
+  if (window.civicBackend.profile?.role !== "owner" || !selectedAuthorityIssue) return;
+  const shouldArchive = !selectedAuthorityIssue.archivedAt;
+  if (!window.confirm(shouldArchive ? "Archive this complaint? It will be retained but removed from active views." : "Restore this complaint to active views?")) return;
+  try {
+    await window.civicBackend.archiveComplaint(selectedAuthorityIssue.id, shouldArchive);
+    await refreshComplaints();
+    resolveModal.hidden = true;
+    selectedAuthorityIssue = null;
+    showToast(shouldArchive ? "Complaint archived" : "Complaint restored", shouldArchive ? "The record remains in the database with an archive date." : "The record is available in active views again.");
+  } catch (error) {
+    showToast("Could not archive complaint", error.message || "Supabase rejected the request.");
+  }
+});
+
+document.getElementById("deleteComplaint").addEventListener("click", async () => {
+  if (window.civicBackend.profile?.role !== "owner" || !selectedAuthorityIssue) return;
+  if (!window.confirm("Permanently delete this complaint and its photos? This cannot be undone.")) return;
+  try {
+    await window.civicBackend.deleteComplaint(selectedAuthorityIssue.id);
+    await refreshComplaints();
+    resolveModal.hidden = true;
+    selectedAuthorityIssue = null;
+    showToast("Complaint deleted", "The complaint record and stored photos were deleted.");
+  } catch (error) {
+    showToast("Could not delete complaint", error.message || "Supabase rejected the request.");
+  }
 });

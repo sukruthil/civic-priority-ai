@@ -27,10 +27,23 @@ jobs:
         uses: actions/configure-pages@v5
         with:
           enablement: true
+      - name: Build static site with public Supabase configuration
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Set the SUPABASE_URL and SUPABASE_ANON_KEY repository variables before deploying."
+            exit 1
+          fi
+          mkdir -p _site
+          cp index.html styles.css app.js supabase.js _site/
+          node -e "require('node:fs').writeFileSync('_site/supabase-config.js', 'window.CIVIC_SUPABASE_CONFIG = ' + JSON.stringify({url: process.env.SUPABASE_URL || '', anonKey: process.env.SUPABASE_ANON_KEY || ''}) + ';')"
+          touch _site/.nojekyll
       - name: Upload website files
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: _site
       - name: Deploy website
         id: deployment
         uses: actions/deploy-pages@v4

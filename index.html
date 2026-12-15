@@ -43,7 +43,7 @@
         <p class="panel-kicker" id="loginKicker">CITIZEN ACCOUNT</p>
         <h2 id="loginTitle">Sign in to report issues</h2>
         <p class="login-copy" id="loginCopy">Sign in or create an account to start reporting concerns.</p>
-        <p class="safety-note demo-auth-note">Prototype sign-in only: accounts are not verified. Do not use a real password.</p>
+        <p class="safety-note demo-auth-note">Accounts are securely managed by Supabase. Authority access must be provisioned by the platform owner.</p>
         <div class="auth-tabs" id="authTabs">
           <button type="button" class="auth-tab active" data-auth="signin">Sign in</button>
           <button type="button" class="auth-tab" data-auth="signup">Create account</button>
@@ -98,8 +98,8 @@
       <div class="sidebar-footer">
         <button class="nav-item"><span class="nav-icon">⚙</span><span>Settings</span></button>
         <button class="profile" id="switchPortal" type="button" aria-label="Switch portal">
-          <div class="avatar">OM</div>
-          <div><strong>Olivia Martinez</strong><small>City Operations</small></div>
+          <div class="avatar">CP</div>
+          <div><strong>Signed-in account</strong><small>Account access</small></div>
           <span class="chevron">⌄</span>
         </button>
       </div>
@@ -146,7 +146,7 @@
           <article class="panel queue-panel">
             <div class="panel-head">
               <div>
-                <p class="panel-kicker">AI-PRIORITIZED</p>
+                <p class="panel-kicker">RULE-BASED PRIORITY</p>
                 <h2>Active issue queue</h2>
               </div>
               <button class="text-button" data-view-link="queue">View all <span>→</span></button>
@@ -165,26 +165,12 @@
             <div class="panel-head">
               <div>
                 <p class="panel-kicker">SIGNALS</p>
-                <h2>AI insights</h2>
+                <h2>Complaint signals</h2>
               </div>
               <span class="live-badge"><i></i> Live</span>
             </div>
             <div class="insight-list">
-              <button class="insight-item" data-insight="Water main leak cluster">
-                <div class="insight-icon red-bg">⌁</div>
-                <div><strong>Water main leak cluster</strong><p>7 related reports in Westhaven</p></div>
-                <span class="insight-arrow">›</span>
-              </button>
-              <button class="insight-item" data-insight="Streetlight outage pattern">
-                <div class="insight-icon amber-bg">◐</div>
-                <div><strong>Streetlight outage pattern</strong><p>42% increase near 5th Avenue</p></div>
-                <span class="insight-arrow">›</span>
-              </button>
-              <button class="insight-item" data-insight="Response delay detected">
-                <div class="insight-icon blue-bg">◷</div>
-                <div><strong>Response delay detected</strong><p>Parks crew backlog is 14 reports</p></div>
-                <span class="insight-arrow">›</span>
-              </button>
+              <div style="height:170px;display:grid;place-content:center;text-align:center;color:#929dab;font-size:10px">Complaint signals will appear after reports arrive.</div>
             </div>
             <button class="insight-summary" id="runAnalysis">Generate weekly summary <span>✦</span></button>
           </article>
@@ -226,7 +212,7 @@
           <input type="hidden" name="capturedAt" />
           <label>Short description<textarea name="description" required maxlength="180" placeholder="Briefly describe what is wrong and any nearby landmark"></textarea></label>
           <div class="form-check-row"><label class="confirmation-check"><input name="emergency" type="checkbox" /> Emergency civic hazard</label><label class="confirmation-check"><input name="anonymous" type="checkbox" /> Submit anonymously</label></div>
-          <p class="safety-note">Reports may be reviewed by city authorities. Don’t include personal or sensitive information. This demo stores reports only until the page is refreshed.</p>
+          <p class="safety-note">Reports are stored in the connected Supabase project and may be reviewed by authorized city personnel. Don’t include personal or sensitive information.</p>
           <button class="submit-button" type="submit">Submit issue <span>→</span></button>
         </form>
       </section>
@@ -237,13 +223,15 @@
         <div class="modal-head"><div><p class="panel-kicker">AUTHORITY ACTION</p><h2 id="resolveTitle">Verify and resolve issue</h2></div><button class="close-button" id="closeResolveModal" aria-label="Close">×</button></div>
         <div id="authorityIssuePreview" class="authority-preview"></div>
         <form id="resolveForm">
+          <label>Complaint status<select name="status"><option>Under Verification</option><option>Verified</option><option>Assigned</option><option>Work in Progress</option><option>Resolved</option><option>Reopened</option></select></label>
           <label>Verified location<input name="resolvedLocation" maxlength="200" required placeholder="Confirm street address or coordinates" /></label>
-          <div class="form-row"><label>Department<select name="department"><option>Road Maintenance</option><option>Sanitation Department</option><option>Electrical Department</option><option>Water Supply Department</option><option>Drainage Department</option></select></label><label>Assign worker<select name="worker"><option>Unassigned</option><option>Field Crew 1</option><option>Field Crew 2</option><option>Electrical Team 3</option><option>Sanitation Team 5</option></select></label></div>
-          <label>Deadline<input name="deadline" type="date" required /></label>
-          <label>Resolution notes<textarea name="resolutionNotes" maxlength="500" required placeholder="Describe the action taken..."></textarea></label>
-          <div class="form-row"><label>Before-repair photo<input name="beforePhoto" type="file" accept="image/jpeg,image/png,image/webp" required /></label><label>After-repair photo<input name="resolvedPhoto" type="file" accept="image/jpeg,image/png,image/webp" required /></label></div>
+          <div class="form-row"><label>Department<select name="department"><option>Road Maintenance</option><option>Sanitation Department</option><option>Electrical Department</option><option>Water Supply Department</option><option>Drainage Department</option><option>Public Works</option></select></label><label>Assign authority worker<select name="worker"><option value="">Unassigned</option></select></label></div>
+          <label>Deadline<input name="deadline" type="date" /></label>
+          <label>Resolution notes<textarea name="resolutionNotes" maxlength="500" placeholder="Describe the action taken..."></textarea></label>
+          <div class="form-row"><label>Before-repair photo<input name="beforePhoto" type="file" accept="image/jpeg,image/png,image/webp" /></label><label>After-repair photo<input name="resolvedPhoto" type="file" accept="image/jpeg,image/png,image/webp" /></label></div>
           <label class="confirmation-check"><input name="locationVerified" type="checkbox" required /> I confirmed this issue at the verified location.</label>
-          <button class="submit-button" type="submit">Mark as resolved <span>✓</span></button>
+          <button class="submit-button" type="submit">Save complaint updates <span>✓</span></button>
+          <div class="report-tools"><button type="button" id="archiveComplaint">Archive complaint</button><button type="button" id="deleteComplaint">Delete permanently</button></div>
         </form>
       </section>
     </div>
@@ -257,6 +245,9 @@
       <div id="notificationsList" class="notifications-list"><div class="empty-notification">No new notifications</div></div>
     </aside>
 
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase-config.js"></script>
+    <script src="supabase.js"></script>
     <script src="app.js"></script>
   </body>
 </html>
