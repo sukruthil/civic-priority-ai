@@ -561,6 +561,7 @@ function loginField(label, name, type = "text", placeholder = "") {
 
 function renderLoginForm() {
   const form = document.getElementById("loginForm");
+  const setupNotice = document.getElementById("loginSetupNotice");
   const citizen = selectedPortal === "citizen";
   document.getElementById("loginKicker").textContent = citizen ? "CITIZEN ACCOUNT" : "AUTHORIZED PERSONNEL";
   document.getElementById("loginTitle").textContent = citizen ? "Sign in to report issues" : "Authority sign in";
@@ -568,6 +569,10 @@ function renderLoginForm() {
     ? "Sign in or create an account to start reporting concerns."
     : "Access is limited to verified municipal personnel.";
   document.getElementById("authTabs").hidden = !citizen;
+  setupNotice.hidden = window.civicBackend.configured;
+  setupNotice.textContent = window.civicBackend.configured
+    ? ""
+    : "Sign-in and account creation are unavailable because this website is not connected to its Supabase database yet. The site owner must configure the Supabase project URL and publishable key before accounts can be used.";
 
   if (authMode === "signin") {
     form.innerHTML = citizen
@@ -580,6 +585,8 @@ function renderLoginForm() {
     const label = input.closest("label");
     if (label) input.setAttribute("aria-label", label.firstChild.textContent.trim());
   });
+  const submitButton = form.querySelector("[type='submit']");
+  if (submitButton) submitButton.disabled = !window.civicBackend.configured;
 }
 
 async function showLogin(portal) {
@@ -587,7 +594,7 @@ async function showLogin(portal) {
   authMode = "signin";
   document.querySelectorAll(".auth-tab").forEach((tab) => tab.classList.toggle("active", tab.dataset.auth === "signin"));
   if (!window.civicBackend.configured) {
-    showToast("Cloud database not configured", "Add SUPABASE_URL and SUPABASE_ANON_KEY to the GitHub repository variables.");
+    showToast("Login unavailable", "The site is not connected to its Supabase database yet.");
   }
   if (window.civicBackend.user) {
     await loadProfileAndEnter(portal, window.civicBackend.user);
@@ -613,7 +620,7 @@ document.querySelectorAll(".auth-tab").forEach((tab) => {
 document.getElementById("loginForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!window.civicBackend.configured) {
-    showToast("Cloud database not configured", "Login is disabled until Supabase is configured.");
+    renderLoginForm();
     return;
   }
   const form = event.currentTarget;
